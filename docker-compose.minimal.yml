@@ -1,0 +1,187 @@
+# ---------------------------------------------------------------------------
+# WeKnora — Compose "tối giản" (core stack)
+#
+# Mặc định (không bật profile) chỉ khởi động 5 service tối thiểu để hệ thống
+# chạy được:
+#   postgres   — ParadeDB (Postgres + pg_search), DB chính
+#   redis      — Asynq queue / cache / pub-sub
+#   docreader  — dịch vụ parse tài liệu (gRPC :50051)
+#   app        — backend Go (API :8080)
+#   frontend   — UI + nginx (:80)
+#
+# Các image phụ (MinIO, Neo4j, Qdrant, Milvus, Weaviate, Doris, SearXNG,
+# Langfuse, Dex, MCP, sandbox...) KHÔNG chạy mặc định — chỉ được tạo khi bật
+# profile tương ứng, nên không bị pull/khởi động nếu chưa cần.
+#
+# Dùng nhanh:
+#   cp .env.example .env                                # lần chạy đầu (app đọc .env)
+#   docker compose -f docker-compose.minimal.yml up -d
+#   # UI: http://localhost:${FRONTEND_PORT:-80}  ·  API: http://localhost:${APP_PORT:-8080}
+#
+# Bật thêm service phụ khi cần (profile giữ nguyên như docker-compose.yml):
+#   docker compose -f docker-compose.minimal.yml --profile minio  up -d
+#   docker compose -f docker-compose.minimal.yml --profile qdrant up -d
+#   docker compose -f docker-compose.minimal.yml --profile neo4j  up -d
+#   # --profile full = bật tất cả service phụ
+#
+# Ghi chú: mọi service ở đây kế thừa (extends) định nghĩa gốc trong
+# docker-compose.yml, nên biến môi trường / healthcheck / build args / ports
+# chỉ cần bảo trì ở một nơi. `profiles` cũng được kế thừa (compose hợp nhất
+# danh sách profile), nhờ vậy không có service phụ nào chạy ngoài ý muốn.
+# ---------------------------------------------------------------------------
+services:
+  # ========== Core stack (luôn chạy) ==========
+  postgres:
+    extends:
+      file: docker-compose.yml
+      service: postgres
+
+  redis:
+    extends:
+      file: docker-compose.yml
+      service: redis
+
+  docreader:
+    extends:
+      file: docker-compose.yml
+      service: docreader
+
+  app:
+    extends:
+      file: docker-compose.yml
+      service: app
+
+  frontend:
+    extends:
+      file: docker-compose.yml
+      service: frontend
+
+  # ========== Service phụ — chỉ chạy khi bật profile ==========
+  # Lưu file bằng MinIO (--profile minio, STORAGE_TYPE=minio)
+  minio:
+    extends:
+      file: docker-compose.yml
+      service: minio
+
+  # Knowledge graph (--profile neo4j, NEO4J_ENABLE=true)
+  neo4j:
+    extends:
+      file: docker-compose.yml
+      service: neo4j
+
+  # Vector store Qdrant (--profile qdrant, RETRIEVE_DRIVER=qdrant)
+  qdrant:
+    extends:
+      file: docker-compose.yml
+      service: qdrant
+
+  # Vector store Milvus (--profile milvus, RETRIEVE_DRIVER=milvus)
+  milvus:
+    extends:
+      file: docker-compose.yml
+      service: milvus
+
+  # Vector store Weaviate (--profile weaviate, RETRIEVE_DRIVER=weaviate)
+  weaviate:
+    extends:
+      file: docker-compose.yml
+      service: weaviate
+
+  # Apache Doris FE+BE standalone (--profile doris, RETRIEVE_DRIVER=doris)
+  doris-fe:
+    extends:
+      file: docker-compose.yml
+      service: doris-fe
+
+  doris-be:
+    extends:
+      file: docker-compose.yml
+      service: doris-be
+
+  # Web search cho agent (--profile searxng)
+  searxng-init:
+    extends:
+      file: docker-compose.yml
+      service: searxng-init
+
+  searxng:
+    extends:
+      file: docker-compose.yml
+      service: searxng
+
+  # OIDC test provider (--profile dex, OIDC_AUTH_ENABLE=true)
+  dex:
+    extends:
+      file: docker-compose.yml
+      service: dex
+
+  # MCP server cho client ngoài (--profile mcp; bản gốc chỉ bật qua "full")
+  mcp:
+    extends:
+      file: docker-compose.yml
+      service: mcp
+    profiles:
+      - mcp
+
+  # Sandbox image — chỉ để build/pull, không phải service thường trực
+  # (--profile sandbox; bản gốc chỉ bật qua "full")
+  sandbox:
+    extends:
+      file: docker-compose.yml
+      service: sandbox
+    profiles:
+      - sandbox
+
+  # OpenDataLoader hybrid backend (--profile odl-hybrid)
+  odl-hybrid:
+    extends:
+      file: docker-compose.yml
+      service: odl-hybrid
+
+  # Langfuse self-hosted observability (--profile langfuse)
+  langfuse-db-init:
+    extends:
+      file: docker-compose.yml
+      service: langfuse-db-init
+
+  langfuse-clickhouse:
+    extends:
+      file: docker-compose.yml
+      service: langfuse-clickhouse
+
+  langfuse-minio:
+    extends:
+      file: docker-compose.yml
+      service: langfuse-minio
+
+  langfuse-worker:
+    extends:
+      file: docker-compose.yml
+      service: langfuse-worker
+
+  langfuse-web:
+    extends:
+      file: docker-compose.yml
+      service: langfuse-web
+
+networks:
+  WeKnora-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  data-files:
+  docreader-tmp:
+  minio_data:
+  neo4j-data:
+  qdrant_data:
+  milvus_data:
+  weaviate_data:
+  doris_fe_meta:
+  doris_fe_log:
+  doris_be_storage:
+  doris_be_log:
+  langfuse_clickhouse_data:
+  langfuse_clickhouse_logs:
+  langfuse_minio_data:
+  searxng_config:
